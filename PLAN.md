@@ -10,7 +10,8 @@ A multilingual marketplace where people can request or offer local help. A user 
 - Customers and providers register and log in with a login name. Real names and other real profile details are not required.
 - Customers, including accounts that request and offer help, must enter a real phone number.
 - Providers can add a contact phone number to an offer so interested customers can call them.
-- Phone, exact street address, home number, entrance code, floor, elevator availability, and item-fit information are private listing details. Show them only to signed-in users with an active paid membership.
+- Phone, exact street address, home number, entrance code, floor, elevator availability, and item-fit information are private listing details. Show them only to signed-in users with an active paid membership, and the listing owner. A signed-in customer without membership does not see them.
+- Once a job is Finished, its phone and address are hidden from members too; only the owner still sees them.
 - Address and building-access fields are optional. They should only be shared when relevant.
 
 ## Membership and work pricing
@@ -22,6 +23,10 @@ The customer sets the starting work price at ₪50 or more. The provider reviews
 ## Listings and search
 
 Listings can be either requests or offers. Fields include city, help type and description, region, availability dates, starting work price, car and car type, profession, diploma status, experience, contact phone, and optional building details. Visitors see partial listings. Search and filters cover every field visible to the current user. Results are paged at 20 items.
+
+Each listing has a status: Waiting (for a pro), Paused, or Finished. New listings start as Waiting, and the owner changes it in the listing form.
+
+The listing page shows one job per row. A toolbar has a filter and a sort for each field: status, type, category, city, region, description, active date, and price range. Clicking a field name sorts by it; clicking again reverses the order. Filters and sorting run in the API, so they cover all pages.
 
 Help types should cover work inside a home and outside tasks, such as yard work, rides, and moving items.
 
@@ -79,6 +84,18 @@ Cloudflare is the preferred deployment platform for the public website and edge 
 - Membership renewal, cancellation, and expired-membership behavior.
 - Payment provider and production hosting details.
 - Whether provider phone numbers should be required on every offer.
+
+## Change log
+
+### 2026-12-11
+
+- Listings show one job per row (stacked on phones).
+- Search and sort on every field, done in the API: new `region`, `description`, `workCategory`, `status`, `date`, `minPrice`, `maxPrice`, `sort` and `dir` query parameters on `GET /api/listings`.
+- New listing **Status** field (Waiting, Paused, Finished). The API adds the `Status` column to existing databases at startup, and existing listings become Waiting. Other values are rejected with 400.
+- Phone and address are shown only to paying members and the owner (before, any signed-in customer saw them on offers). Finished jobs hide them from members too.
+- Membership plans are shown to every signed-in user; the "members only" link on a job scrolls to them.
+- `tests/seed-demo-jobs.mjs` creates 15 Finished demo jobs from November 2026 in the 10 largest cities (Jerusalem, Tel Aviv-Yafo, Haifa, Rishon LeZion, Petah Tikva, Ashdod, Netanya, Beer Sheva, Holon, Bnei Brak), posted by 5 nickname accounts. It refuses a non-local site unless `--live` is added. The live API must be published with the Status change first.
+- The project is on GitHub: https://github.com/alexgof/50Shekel
 
 ## Test scenarios
 
@@ -146,6 +163,8 @@ ID column: **R** = read-only, safe on the live site. **W** = creates data, local
 | U8 | Search and sort on each field (status, type, category, city, region, description, date, price) | The API gets the filter values; clicking a sort button twice flips ↑/↓ |
 | U9 | Field filters and sort on preview cards when the API is down | Price from 50, sorted high to low, gives ₪120 then ₪80 |
 | U10 | Address and phone only for paying members | Signed-in customers without membership see neither; members see both; the owner sees their own |
+| U12 | Finished jobs hide address and phone | A paying member sees no phone, address or "members only" link on a Finished job; the owner still sees them |
+| U13 | Demo seed | `node tests/seed-demo-jobs.mjs --base <local API>` creates 15 Finished November jobs in 10 cities |
 | U11 | Job status: Waiting for a pro, Paused, Finished | New jobs start as Waiting; the editor keeps the saved status; the API rejects other values (400) |
 
 ### Open issues from testing (2026-12-09)

@@ -85,8 +85,8 @@ app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page =
         var hasKind = Enum.TryParse<ListingKind>(term, true, out var kindTerm);
         var hasBoolean = bool.TryParse(term, out var booleanTerm);
         query = query.Where(item => item.City.Contains(term) || item.HelpType.Contains(term) || item.Description.Contains(term) || item.Region.Contains(term) || (item.WorkCategory != null && item.WorkCategory.Contains(term)) || (item.Profession != null && item.Profession.Contains(term)) || (item.CarType != null && item.CarType.Contains(term)) || (hasInteger && (item.StartingPriceShekels == integerTerm || item.ExperienceYears == integerTerm || item.Floor == integerTerm)) || (hasDate && (item.FromDate == dateTerm || item.ToDate == dateTerm)) || (hasKind && item.Kind == kindTerm) || (hasBoolean && (item.HasCar == booleanTerm || item.HasDiploma == booleanTerm || item.HasElevator == booleanTerm || item.FitsInElevator == booleanTerm))
-            // Only paying members can find listings by address or phone
-            || (hasMembership && ((item.Street != null && item.Street.Contains(term)) || (item.HomeNumber != null && item.HomeNumber.Contains(term)) || (item.EntranceCode != null && item.EntranceCode.Contains(term)) || (item.ContactPhone != null && item.ContactPhone.Contains(term)) || (item.WorkDetailsJson != null && item.WorkDetailsJson.Contains(term)) || db.Users.Any(owner => owner.Id == item.OwnerId && owner.PhoneNumber != null && owner.PhoneNumber.Contains(term)))));
+            // Only paying members can find open jobs by address or phone
+            || (hasMembership && item.Status != "Finished" && ((item.Street != null && item.Street.Contains(term)) || (item.HomeNumber != null && item.HomeNumber.Contains(term)) || (item.EntranceCode != null && item.EntranceCode.Contains(term)) || (item.ContactPhone != null && item.ContactPhone.Contains(term)) || (item.WorkDetailsJson != null && item.WorkDetailsJson.Contains(term)) || db.Users.Any(owner => owner.Id == item.OwnerId && owner.PhoneNumber != null && owner.PhoneNumber.Contains(term)))));
     }
     if (!string.IsNullOrWhiteSpace(city)) query = query.Where(item => item.City.Contains(city.Trim()));
     if (!string.IsNullOrWhiteSpace(helpType)) query = query.Where(item => item.HelpType.Contains(helpType.Trim()));
@@ -116,12 +116,13 @@ app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page =
     };
     var results = await ordered.ThenByDescending(item => item.Id).Skip((page - 1) * 20).Take(20).ToListAsync();
     var requesterId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
-    var ownerIds = results.Where(item => hasMembership || item.OwnerId == requesterId).Select(item => item.OwnerId).Distinct().ToArray();
+    var ownerIds = results.Where(item => (hasMembership && item.Status != "Finished") || item.OwnerId == requesterId).Select(item => item.OwnerId).Distinct().ToArray();
     var ownerPhones = ownerIds.Length == 0 ? new Dictionary<string, string?>() : await db.Users.AsNoTracking().Where(user => ownerIds.Contains(user.Id)).ToDictionaryAsync(user => user.Id, user => user.PhoneNumber);
     return Results.Ok(new PagedListings(page, 20, total, results.Select(item =>
     {
         var isOwner = item.OwnerId == requesterId;
-        var includePrivate = hasMembership || isOwner;
+        // Finished jobs no longer need contact details; only the owner still sees them
+        var includePrivate = isOwner || (hasMembership && item.Status != "Finished");
         return ListingResponse.From(item, includePrivate, ownerPhones.GetValueOrDefault(item.OwnerId), isOwner);
     }).ToList()));
 }).RequireRateLimiting("guest-search");
