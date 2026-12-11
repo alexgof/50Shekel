@@ -1,16 +1,16 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 
 type Language = 'he' | 'en' | 'ru' | 'ar';
 type AccountRole = 'Customer' | 'Provider' | 'Both';
 type ListingKind = 'Request' | 'Offer';
-interface IsraeliLocality { code: string; he: string; en: string; }
-type CopyKey = 'home' | 'browse' | 'plans' | 'login' | 'join' | 'title' | 'intro' | 'post' | 'how' | 'how1' | 'how2' | 'how3' | 'latest' | 'search' | 'searchHint' | 'all' | 'requests' | 'offers' | 'request' | 'offer' | 'from' | 'until' | 'details' | 'weekly' | 'monthly' | 'yearly' | 'choose' | 'username' | 'password' | 'phone' | 'role' | 'customer' | 'provider' | 'both' | 'register' | 'price' | 'city' | 'region' | 'helpType' | 'description' | 'publish' | 'cancel' | 'needPhone' | 'membershipNote' | 'connect' | 'empty' | 'page' | 'demo' | 'logout' | 'invalidPhone' | 'invalidPassword' | 'usernameTaken' | 'registrationError' | 'authError' | 'selectRegion' | 'selectCity' | 'edit' | 'saveChanges' | 'workCategory' | 'computerRepair' | 'petCare' | 'lessons' | 'dogWalking' | 'furniture' | 'removeItems' | 'transport' | 'yardWork' | 'vehicleHelp' | 'other' | 'itemName' | 'itemSize' | 'fromTime' | 'toTime' | 'fromAddress' | 'toAddress' | 'fromFloor' | 'toFloor' | 'workDetailsNote' | 'invalidDateTimeRange' | 'listingType' | 'dates' | 'activeOn' | 'minPrice' | 'maxPrice' | 'clearFilters' | 'sortHint' | 'newest' | 'filterBy' | 'any' | 'membersOnly' | 'status' | 'statusWaiting' | 'statusPaused' | 'statusFinished';
+interface IsraeliLocality { code: string; he: string; en: string; region?: string; }
+type CopyKey = 'home' | 'browse' | 'plans' | 'login' | 'join' | 'title' | 'intro' | 'post' | 'how' | 'how1' | 'how2' | 'how3' | 'latest' | 'search' | 'searchHint' | 'all' | 'requests' | 'offers' | 'request' | 'offer' | 'from' | 'until' | 'details' | 'weekly' | 'monthly' | 'yearly' | 'choose' | 'username' | 'password' | 'phone' | 'role' | 'customer' | 'provider' | 'both' | 'register' | 'price' | 'city' | 'region' | 'helpType' | 'description' | 'publish' | 'cancel' | 'needPhone' | 'membershipNote' | 'connect' | 'empty' | 'page' | 'demo' | 'logout' | 'invalidPhone' | 'invalidPassword' | 'usernameTaken' | 'registrationError' | 'authError' | 'selectRegion' | 'selectCity' | 'edit' | 'saveChanges' | 'workCategory' | 'computerRepair' | 'petCare' | 'lessons' | 'dogWalking' | 'furniture' | 'removeItems' | 'transport' | 'yardWork' | 'vehicleHelp' | 'other' | 'itemName' | 'itemSize' | 'fromTime' | 'toTime' | 'fromAddress' | 'toAddress' | 'fromFloor' | 'toFloor' | 'workDetailsNote' | 'invalidDateTimeRange' | 'listingType' | 'dates' | 'activeOn' | 'minPrice' | 'maxPrice' | 'clearFilters' | 'sortHint' | 'newest' | 'filterBy' | 'any' | 'membersOnly' | 'status' | 'statusWaiting' | 'statusPaused' | 'statusFinished' | 'allCities' | 'citySearchHint' | 'clearSelection' | 'selected';
 type ListingStatus = 'Waiting' | 'Paused' | 'Finished';
 type SortField = 'newest' | 'status' | 'kind' | 'category' | 'city' | 'region' | 'description' | 'date' | 'price';
-interface ListingFilters { status: string; category: string; city: string; region: string; description: string; date: string; minPrice: number | null; maxPrice: number | null; }
-const EMPTY_FILTERS: ListingFilters = { status: '', category: '', city: '', region: '', description: '', date: '', minPrice: null, maxPrice: null };
+interface ListingFilters { status: string; category: string; cities: string[]; region: string; description: string; date: string; minPrice: number | null; maxPrice: number | null; }
+const EMPTY_FILTERS: ListingFilters = { status: '', category: '', cities: [], region: '', description: '', date: '', minPrice: null, maxPrice: null };
 interface ListingWorkDetails { itemName?: string | null; itemSize?: string | null; fromTime?: string | null; toTime?: string | null; fromAddress?: string | null; toAddress?: string | null; fromFloor?: number | null; toFloor?: number | null; }
 interface Listing { id: number; kind: ListingKind; city: string; region: string; helpType: string; description: string; workCategory?: string; workDetails?: ListingWorkDetails; fromDate?: string; toDate?: string; startingPriceShekels?: number; hasCar?: boolean; carType?: string; profession?: string; hasDiploma?: boolean; experienceYears?: number; phoneNumber?: string; street?: string; homeNumber?: string; entranceCode?: string; floor?: number; hasElevator?: boolean; fitsInElevator?: boolean; canEdit?: boolean; status?: ListingStatus; demo?: boolean; }
 interface PagedListings { page: number; pageSize: number; totalCount: number; items: Listing[]; }
@@ -27,10 +27,10 @@ const WORDS: Record<Language, Partial<Record<CopyKey, string>>> = {
 };
 // Words for the per-field search and sort toolbar
 const LIST_WORDS: Record<Language, Partial<Record<CopyKey, string>>> = {
-  he: { listingType:'סוג', dates:'תאריכים', activeOn:'פעיל בתאריך', minPrice:'מחיר מ־', maxPrice:'מחיר עד', clearFilters:'ניקוי סינון', sortHint:'מיון', newest:'החדשים ביותר', filterBy:'סינון ומיון לפי שדה', any:'הכול', membersOnly:'כתובת וטלפון למנויים בלבד', status:'סטטוס', statusWaiting:'ממתין לבעל מקצוע', statusPaused:'מושהה', statusFinished:'הסתיים' },
-  en: { listingType:'Type', dates:'Dates', activeOn:'Active on', minPrice:'Price from', maxPrice:'Price to', clearFilters:'Clear filters', sortHint:'Sort', newest:'Newest', filterBy:'Filter and sort by field', any:'Any', membersOnly:'Address and phone for members only', status:'Status', statusWaiting:'Waiting for a pro', statusPaused:'Paused', statusFinished:'Finished' },
-  ru: { listingType:'Тип', dates:'Даты', activeOn:'Активно на дату', minPrice:'Цена от', maxPrice:'Цена до', clearFilters:'Сбросить фильтры', sortHint:'Сортировка', newest:'Новые', filterBy:'Фильтр и сортировка по полю', any:'Все', membersOnly:'Адрес и телефон только для подписчиков', status:'Статус', statusWaiting:'Ждёт мастера', statusPaused:'На паузе', statusFinished:'Завершено' },
-  ar: { listingType:'النوع', dates:'التواريخ', activeOn:'نشط في تاريخ', minPrice:'السعر من', maxPrice:'السعر حتى', clearFilters:'مسح الفلاتر', sortHint:'ترتيب', newest:'الأحدث', filterBy:'تصفية وترتيب حسب الحقل', any:'الكل', membersOnly:'العنوان والهاتف للأعضاء فقط', status:'الحالة', statusWaiting:'بانتظار مختص', statusPaused:'متوقف مؤقتاً', statusFinished:'منتهٍ' }
+  he: { listingType:'סוג', dates:'תאריכים', activeOn:'פעיל בתאריך', minPrice:'מחיר מ־', maxPrice:'מחיר עד', clearFilters:'ניקוי סינון', sortHint:'מיון', newest:'החדשים ביותר', filterBy:'סינון ומיון לפי שדה', any:'הכול', membersOnly:'כתובת וטלפון למנויים בלבד', status:'סטטוס', statusWaiting:'ממתין לבעל מקצוע', statusPaused:'מושהה', statusFinished:'הסתיים', allCities:'כל הערים', citySearchHint:'חיפוש עיר', clearSelection:'ניקוי בחירה', selected:'נבחרו' },
+  en: { listingType:'Type', dates:'Dates', activeOn:'Active on', minPrice:'Price from', maxPrice:'Price to', clearFilters:'Clear filters', sortHint:'Sort', newest:'Newest', filterBy:'Filter and sort by field', any:'Any', membersOnly:'Address and phone for members only', status:'Status', statusWaiting:'Waiting for a pro', statusPaused:'Paused', statusFinished:'Finished', allCities:'All cities', citySearchHint:'Find a city', clearSelection:'Clear selection', selected:'selected' },
+  ru: { listingType:'Тип', dates:'Даты', activeOn:'Активно на дату', minPrice:'Цена от', maxPrice:'Цена до', clearFilters:'Сбросить фильтры', sortHint:'Сортировка', newest:'Новые', filterBy:'Фильтр и сортировка по полю', any:'Все', membersOnly:'Адрес и телефон только для подписчиков', status:'Статус', statusWaiting:'Ждёт мастера', statusPaused:'На паузе', statusFinished:'Завершено', allCities:'Все города', citySearchHint:'Найти город', clearSelection:'Снять выбор', selected:'выбрано' },
+  ar: { listingType:'النوع', dates:'التواريخ', activeOn:'نشط في تاريخ', minPrice:'السعر من', maxPrice:'السعر حتى', clearFilters:'مسح الفلاتر', sortHint:'ترتيب', newest:'الأحدث', filterBy:'تصفية وترتيب حسب الحقل', any:'الكل', membersOnly:'العنوان والهاتف للأعضاء فقط', status:'الحالة', statusWaiting:'بانتظار مختص', statusPaused:'متوقف مؤقتاً', statusFinished:'منتهٍ', allCities:'كل المدن', citySearchHint:'ابحث عن مدينة', clearSelection:'مسح الاختيار', selected:'مختارة' }
 };
 for (const lang of Object.keys(LIST_WORDS) as Language[]) Object.assign(WORDS[lang], LIST_WORDS[lang]);
 type LanguageCopy = Record<CopyKey, string>;
@@ -50,6 +50,9 @@ export class AppComponent implements OnInit {
   sortField: SortField = 'newest';
   sortDir: 'asc' | 'desc' = 'desc';
   private filterTimer?: ReturnType<typeof setTimeout>;
+  citySearch = '';
+  private cityOptionsKey = '';
+  private cityOptionsCache: IsraeliLocality[] = [];
   authOpen = false;
   registerMode = true;
   listingOpen = false;
@@ -131,11 +134,34 @@ export class AppComponent implements OnInit {
   search():void { this.page=1; this.loadListings(); }
   /** Wait for typing to pause, then reload from page 1 */
   filterChanged(delay=350):void { clearTimeout(this.filterTimer); this.filterTimer=setTimeout(()=>{this.page=1;this.loadListings();},delay); }
-  get hasFilters():boolean { const f=this.filters; return !!(f.status||f.category||f.city.trim()||f.region||f.description.trim()||f.date||f.minPrice!=null||f.maxPrice!=null); }
+  get hasFilters():boolean { const f=this.filters; return !!(f.status||f.category||f.cities.length||f.region||f.description.trim()||f.date||f.minPrice!=null||f.maxPrice!=null); }
   clearFilters():void { this.filters={...EMPTY_FILTERS}; this.sortField='newest'; this.sortDir='desc'; this.filterChanged(0); }
   toggleSort(field:SortField):void { if(this.sortField===field&&field!=='newest'){this.sortDir=this.sortDir==='asc'?'desc':'asc';}else{this.sortField=field;this.sortDir=field==='newest'?'desc':'asc';} this.page=1; this.loadListings(); }
   sortIcon(field:SortField):string { return this.sortField!==field?'↕':this.sortDir==='asc'?'↑':'↓'; }
   statusLabel(item:Listing):string { return this.t(this.statuses.find(s=>s.value===(item.status??'Waiting'))!.label); }
+  cityName(city:IsraeliLocality):string { return this.language==='en'?city.en:city.he; }
+  /** Cities in the chosen region (all cities when no region), picked ones first, then by name */
+  get filterCityOptions():IsraeliLocality[] {
+    const key=[this.cities.length,this.filters.region,this.citySearch,this.language,this.filters.cities.join(',')].join('|');
+    if(key===this.cityOptionsKey) return this.cityOptionsCache;
+    const term=this.citySearch.trim().toLocaleLowerCase(), picked=new Set(this.filters.cities);
+    this.cityOptionsCache=this.cities.filter(city=>picked.has(city.code)||((!this.filters.region||city.region===this.filters.region)&&(!term||city.he.includes(term)||city.en.toLocaleLowerCase().includes(term))))
+      .sort((a,b)=>Number(picked.has(b.code))-Number(picked.has(a.code))||this.cityName(a).localeCompare(this.cityName(b),this.language));
+    this.cityOptionsKey=key; return this.cityOptionsCache;
+  }
+  get selectedCitiesLabel():string {
+    const names=this.filters.cities.map(code=>this.cities.find(city=>city.code===code)).filter((city):city is IsraeliLocality=>!!city).map(city=>this.cityName(city));
+    if(names.length===0) return this.t('allCities');
+    return names.length<=2?names.join(', '):`${names.slice(0,2).join(', ')} +${names.length-2}`;
+  }
+  toggleFilterCity(code:string,checked:boolean):void { this.filters={...this.filters,cities:checked?[...new Set([...this.filters.cities,code])]:this.filters.cities.filter(value=>value!==code)}; this.filterChanged(0); }
+  clearFilterCities():void { this.filters={...this.filters,cities:[]}; this.filterChanged(0); }
+  /** A new region keeps only the picked cities that are in it */
+  regionChanged():void { const region=this.filters.region; if(region) this.filters={...this.filters,cities:this.filters.cities.filter(code=>this.cities.find(city=>city.code===code)?.region===region)}; this.filterChanged(0); }
+  /** Names (Hebrew and English) of the picked cities, as listings may store either */
+  private selectedCityNames():string[] { return this.filters.cities.flatMap(code=>{const city=this.cities.find(item=>item.code===code); return city?[city.he,city.en]:[];}); }
+  @HostListener('document:click',['$event'])
+  closeCityPicker(event:Event):void { document.querySelectorAll('details.city-picker[open]').forEach(picker=>{if(!picker.contains(event.target as Node)) picker.removeAttribute('open');}); }
   regionLabel(value:string):string { const option=this.regionOptions.find(o=>o.value===value); return option?option[this.language]:value; }
   /** Same filters and sort as the API, used for the preview cards when the API has no data */
   private filterAndSortLocal(items:Listing[]):Listing[] {
@@ -143,7 +169,7 @@ export class AppComponent implements OnInit {
     const has=(value:string|undefined,filter:string)=>!filter.trim()||(value??'').toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase());
     const result=items.filter(item=>(this.activeKind==='All'||item.kind===this.activeKind)
       &&(!term||`${item.city} ${item.region} ${item.helpType} ${item.description} ${item.profession??''}`.toLocaleLowerCase().includes(term))
-      &&(!f.status||(item.status??'Waiting')===f.status)&&has(item.city,f.city)&&has(item.region,f.region)&&has(item.description,f.description)&&(!f.category||item.workCategory===f.category)
+      &&(!f.status||(item.status??'Waiting')===f.status)&&(!f.cities.length||this.selectedCityNames().includes(item.city))&&has(item.region,f.region)&&has(item.description,f.description)&&(!f.category||item.workCategory===f.category)
       &&(!f.date||((!item.fromDate||item.fromDate<=f.date)&&(!item.toDate||item.toDate>=f.date)))
       &&(f.minPrice==null||(item.startingPriceShekels!=null&&item.startingPriceShekels>=f.minPrice))
       &&(f.maxPrice==null||(item.startingPriceShekels!=null&&item.startingPriceShekels<=f.maxPrice)));
@@ -153,9 +179,9 @@ export class AppComponent implements OnInit {
     return [...result].sort((a,b)=>{const x=key(a),y=key(b); if(x==null||x==='') return y==null||y===''?0:1; if(y==null||y==='') return -1; return sign*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),this.language));});
   }
   loadListings():void {
-    this.isLoading=true; const params:Record<string,string>={page:String(this.page)};
+    this.isLoading=true; const params:Record<string,string|string[]>={page:String(this.page)};
     if(this.searchText.trim()) params['search']=this.searchText.trim(); if(this.activeKind!=='All') params['kind']=this.activeKind;
-    const f=this.filters; if(f.status) params['status']=f.status; if(f.category) params['workCategory']=f.category; if(f.city.trim()) params['city']=f.city.trim(); if(f.region) params['region']=f.region; if(f.description.trim()) params['description']=f.description.trim(); if(f.date) params['date']=f.date; if(f.minPrice!=null) params['minPrice']=String(f.minPrice); if(f.maxPrice!=null) params['maxPrice']=String(f.maxPrice);
+    const f=this.filters; if(f.status) params['status']=f.status; if(f.category) params['workCategory']=f.category; if(f.cities.length) params['cities']=this.selectedCityNames(); if(f.region) params['region']=f.region; if(f.description.trim()) params['description']=f.description.trim(); if(f.date) params['date']=f.date; if(f.minPrice!=null) params['minPrice']=String(f.minPrice); if(f.maxPrice!=null) params['maxPrice']=String(f.maxPrice);
     if(this.sortField!=='newest'){params['sort']=this.sortField;params['dir']=this.sortDir;}
     this.http.get<PagedListings>(`${API}/listings`,{params,withCredentials:true}).subscribe({next:r=>{if(r.items.length===0&&this.page===1&&this.activeKind==='All'&&!this.searchText.trim()&&!this.hasFilters){this.listings=this.filterAndSortLocal(this.samples);this.totalCount=this.samples.length;}else{this.listings=r.items;this.totalCount=r.totalCount;}this.isLoading=false;},error:()=>{this.listings=this.filterAndSortLocal(this.samples);this.totalCount=this.listings.length;this.isLoading=false;}});
   }

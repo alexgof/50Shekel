@@ -72,7 +72,7 @@ app.MapGet("/api/plans", () => new[]
     new MembershipPlan("yearly", 300, "ILS")
 });
 
-app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page = 1, string? search = null, string? city = null, string? helpType = null, string? kind = null, string? region = null, string? description = null, string? workCategory = null, DateOnly? date = null, int? minPrice = null, int? maxPrice = null, string? status = null, string? sort = null, string? dir = null) =>
+app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page = 1, string? search = null, string? city = null, string? helpType = null, string? kind = null, string? region = null, string? description = null, string? workCategory = null, DateOnly? date = null, int? minPrice = null, int? maxPrice = null, string? status = null, string[]? cities = null, string? sort = null, string? dir = null) =>
 {
     page = Math.Max(1, page);
     var hasMembership = http.User.Identity?.IsAuthenticated == true && http.User.HasClaim("membership", "active");
@@ -92,6 +92,9 @@ app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page =
     if (!string.IsNullOrWhiteSpace(helpType)) query = query.Where(item => item.HelpType.Contains(helpType.Trim()));
     if (!string.IsNullOrWhiteSpace(kind) && Enum.TryParse<ListingKind>(kind, true, out var parsedKind)) query = query.Where(item => item.Kind == parsedKind);
     // Per-field filters from the listing toolbar
+    // Several cities picked in the filter (Hebrew and English names)
+    var cityNames = (cities ?? []).Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).Distinct().Take(400).ToArray();
+    if (cityNames.Length > 0) query = query.Where(item => cityNames.Contains(item.City));
     if (!string.IsNullOrWhiteSpace(region)) query = query.Where(item => item.Region.Contains(region.Trim()));
     if (!string.IsNullOrWhiteSpace(description)) query = query.Where(item => item.Description.Contains(description.Trim()));
     if (!string.IsNullOrWhiteSpace(workCategory)) query = query.Where(item => item.WorkCategory == workCategory.Trim());

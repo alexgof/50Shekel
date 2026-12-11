@@ -26,7 +26,7 @@ Listings can be either requests or offers. Fields include city, help type and de
 
 Each listing has a status: Waiting (for a pro), Paused, or Finished. New listings start as Waiting, and the owner changes it in the listing form.
 
-The listing page shows one job per row. A toolbar has a filter and a sort for each field: status, type, category, city, region, description, active date, and price range. Clicking a field name sorts by it; clicking again reverses the order. Filters and sorting run in the API, so they cover all pages.
+The listing page shows one job per row. A toolbar has a filter and a sort for each field: region, city, status, type, category, description, active date, and price range. Region comes first. The city filter is a checkbox list with a search box: with a region chosen it lists only that region's cities, otherwise every city. Several cities can be picked; changing the region drops picked cities outside it. Clicking a field name sorts by it; clicking again reverses the order. Filters and sorting run in the API, so they cover all pages.
 
 Help types should cover work inside a home and outside tasks, such as yard work, rides, and moving items.
 
@@ -96,10 +96,11 @@ Cloudflare is the preferred deployment platform for the public website and edge 
 - Membership plans are shown to every signed-in user; the "members only" link on a job scrolls to them.
 - `tests/seed-demo-jobs.mjs` creates 15 Finished demo jobs from November 2026 in the 10 largest cities (Jerusalem, Tel Aviv-Yafo, Haifa, Rishon LeZion, Petah Tikva, Ashdod, Netanya, Beer Sheva, Holon, Bnei Brak), posted by 5 nickname accounts. It refuses a non-local site unless `--live` is added. The live API must be published with the Status change first.
 - The project is on GitHub: https://github.com/alexgof/50Shekel
+- City filter: region first, then a multi-select checkbox list of cities. `israel-localities.json` now has a `region` for each city, taken from the official data.gov.il locality list (first digit of the sub-district code). The 178 settlements in Judea and Samaria have no district, so they appear only when no region is chosen. The API takes several `cities` values.
 
 ## Test scenarios
 
-Run `node tests/smoke-test.mjs` for the API scenarios. Without arguments it starts nothing: point it at a running API with `--base http://localhost:5097`. Add `--write` only for a local test database, because write scenarios create accounts and listings. Against the live site, run it without `--write`. Run `npm test -- --watch=false --browsers=ChromeHeadless` in `src/Client` for the component tests (U1–U4, U6–U11). This PC has no Chrome, so first set `$env:CHROME_BIN` to Edge's `msedge.exe`.
+Run `node tests/smoke-test.mjs` for the API scenarios. Without arguments it starts nothing: point it at a running API with `--base http://localhost:5097`. Add `--write` only for a local test database, because write scenarios create accounts and listings. Against the live site, run it without `--write`. Run `npm test -- --watch=false --browsers=ChromeHeadless` in `src/Client` for the component tests (U1–U4, U6–U11, U14). This PC has no Chrome, so first set `$env:CHROME_BIN` to Edge's `msedge.exe`.
 
 ID column: **R** = read-only, safe on the live site. **W** = creates data, local test database only. **U** = checked by hand or in the component tests.
 
@@ -164,6 +165,7 @@ ID column: **R** = read-only, safe on the live site. **W** = creates data, local
 | U9 | Field filters and sort on preview cards when the API is down | Price from 50, sorted high to low, gives ₪120 then ₪80 |
 | U10 | Address and phone only for paying members | Signed-in customers without membership see neither; members see both; the owner sees their own |
 | U12 | Finished jobs hide address and phone | A paying member sees no phone, address or "members only" link on a Finished job; the owner still sees them |
+| U14 | Region narrows the city checkbox list | No region: every city; a region: only its cities; a new region drops picked cities outside it; picked cities are sent to the API as `cities` |
 | U13 | Demo seed | `node tests/seed-demo-jobs.mjs --base <local API>` creates 15 Finished November jobs in 10 cities |
 | U11 | Job status: Waiting for a pro, Paused, Finished | New jobs start as Waiting; the editor keeps the saved status; the API rejects other values (400) |
 

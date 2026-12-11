@@ -108,11 +108,11 @@ describe('AppComponent', () => {
   });
   it('U8: sends per-field filters and sort to the API', () => {
     http.expectOne(r => r.url.endsWith('/listings')).flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
-    app.filters = { ...app.filters, status: 'Paused', city: 'חיפה', minPrice: 100 };
+    app.filters = { ...app.filters, status: 'Paused', cities: ['4000'], minPrice: 100 };
     app.toggleSort('price');
     const req = http.expectOne(r => r.url.endsWith('/listings'));
     expect(req.request.params.get('status')).toBe('Paused');
-    expect(req.request.params.get('city')).toBe('חיפה');
+    expect(req.request.params.getAll('cities')).toEqual(['חיפה', 'Haifa']);
     expect(req.request.params.get('minPrice')).toBe('100');
     expect(req.request.params.get('sort')).toBe('price');
     expect(req.request.params.get('dir')).toBe('asc');
@@ -147,5 +147,21 @@ describe('AppComponent', () => {
     app.openListingEditor({ id: 7, kind: 'Request', city: 'חיפה', region: 'חיפה', helpType: 'x', description: 'd', status: 'Paused' });
     expect(app.listingStatus).toBe('Paused');
     expect(app.statusLabel({ id: 8, kind: 'Offer', city: '', region: '', helpType: '', description: '' })).toBe(app.t('statusWaiting'));
+  });
+  it('U14: region narrows the city list; no region lists every city', () => {
+    http.expectOne(r => r.url.endsWith('/listings')).flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+    app.cities = [
+      { code: '4000', he: 'חיפה', en: 'HAIFA', region: 'חיפה' },
+      { code: '3000', he: 'ירושלים', en: 'JERUSALEM', region: 'ירושלים' },
+      { code: '3780', he: 'ביתר עילית', en: 'BETAR ILLIT' }
+    ];
+    expect(app.filterCityOptions.length).toBe(3);
+    app.filters = { ...app.filters, region: 'חיפה' };
+    expect(app.filterCityOptions.map(c => c.code)).toEqual(['4000']);
+    app.toggleFilterCity('4000', true);
+    app.filters = { ...app.filters, region: 'ירושלים' };
+    app.regionChanged();
+    expect(app.filters.cities).toEqual([]);
+    expect(app.filterCityOptions.map(c => c.code)).toEqual(['3000']);
   });
 });

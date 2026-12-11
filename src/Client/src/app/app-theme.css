@@ -95,3 +95,20 @@
   .preview-badge{position:static;align-self:flex-start}
 }
 @media(max-width:620px){.field-filters{grid-template-columns:1fr 1fr}.field-filter.wide{grid-column:1/-1}}
+
+/* City picker: checkbox list, narrowed by the chosen region */
+.city-picker{position:relative}
+.city-picker summary{list-style:none;height:38px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #cbd2df;border-radius:8px;padding:0 10px;font-size:12px;background:#fff;color:var(--muted);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.city-picker summary::-webkit-details-marker{display:none}
+.city-picker summary::after{content:'▾';color:#9aa3b5}
+.city-picker summary.has-value{color:var(--ink);font-weight:600;border-color:#2563eb}
+.city-picker[open] summary{border-color:#2563eb;outline:2px solid #2563eb33}
+.city-panel{position:absolute;z-index:25;top:calc(100% + 6px);inset-inline-start:0;width:max(100%,300px);background:#fff;border:1px solid #dde2ec;border-radius:12px;box-shadow:0 16px 40px #1c253629;padding:10px;display:flex;flex-direction:column;gap:8px}
+.city-panel input[type=search]{height:36px}
+.city-options{max-height:280px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding-inline-end:4px}
+.city-option{display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 4px;border-radius:6px;cursor:pointer;color:var(--ink)}
+.city-option:hover{background:#eff1f6}
+.city-option input{width:15px;height:15px;margin:0;accent-color:#2563eb;flex:none}
+.city-empty{grid-column:1/-1;color:var(--muted);font-size:12px;padding:6px}
+.link-button{align-self:flex-start;border:0;background:none;padding:0;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer}
+@media(max-width:620px){.city-panel{width:100%}.city-options{grid-template-columns:1fr}}
