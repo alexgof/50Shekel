@@ -97,10 +97,11 @@ Cloudflare is the preferred deployment platform for the public website and edge 
 - `tests/seed-demo-jobs.mjs` creates 15 Finished demo jobs from November 2026 in the 10 largest cities (Jerusalem, Tel Aviv-Yafo, Haifa, Rishon LeZion, Petah Tikva, Ashdod, Netanya, Beer Sheva, Holon, Bnei Brak), posted by 5 nickname accounts. It refuses a non-local site unless `--live` is added. The live API must be published with the Status change first.
 - The project is on GitHub: https://github.com/alexgof/50Shekel
 - City filter: region first, then a multi-select checkbox list of cities. `israel-localities.json` now has a `region` for each city, taken from the official data.gov.il locality list (first digit of the sub-district code). The 178 settlements in Judea and Samaria have no district, so they appear only when no region is chosen. The API takes several `cities` values.
+- Language fixes on jobs: a job's city is saved by its Hebrew name whatever the page language; cards show city and region in the page language (English names for English and Russian, Hebrew for Hebrew and Arabic); the price reads "From ₪90" with its own word (Hebrew used "from date"); a rejected save shows a job message instead of the sign-up one, and a price under ₪50 has its own message.
 
 ## Test scenarios
 
-Run `node tests/smoke-test.mjs` for the API scenarios. Without arguments it starts nothing: point it at a running API with `--base http://localhost:5097`. Add `--write` only for a local test database, because write scenarios create accounts and listings. Against the live site, run it without `--write`. Run `npm test -- --watch=false --browsers=ChromeHeadless` in `src/Client` for the component tests (U1–U4, U6–U11, U14). This PC has no Chrome, so first set `$env:CHROME_BIN` to Edge's `msedge.exe`.
+Run `node tests/smoke-test.mjs` for the API scenarios. Without arguments it starts nothing: point it at a running API with `--base http://localhost:5097`. Add `--write` only for a local test database, because write scenarios create accounts and listings. Against the live site, run it without `--write`. Run `npm test -- --watch=false --browsers=ChromeHeadless` in `src/Client` for the component tests (U1–U4, U6–U11, U14, U15). This PC has no Chrome, so first set `$env:CHROME_BIN` to Edge's `msedge.exe`.
 
 ID column: **R** = read-only, safe on the live site. **W** = creates data, local test database only. **U** = checked by hand or in the component tests.
 
@@ -166,6 +167,7 @@ ID column: **R** = read-only, safe on the live site. **W** = creates data, local
 | U10 | Address and phone only for paying members | Signed-in customers without membership see neither; members see both; the owner sees their own |
 | U12 | Finished jobs hide address and phone | A paying member sees no phone, address or "members only" link on a Finished job; the owner still sees them |
 | U14 | Region narrows the city checkbox list | No region: every city; a region: only its cities; a new region drops picked cities outside it; picked cities are sent to the API as `cities` |
+| U15 | Job texts follow the page language | City saved in Hebrew when picked in English; city and region shown in the page language; a 400 for the price shows the price message |
 | U13 | Demo seed | `node tests/seed-demo-jobs.mjs --base <local API>` creates 15 Finished November jobs in 10 cities |
 | U11 | Job status: Waiting for a pro, Paused, Finished | New jobs start as Waiting; the editor keeps the saved status; the API rejects other values (400) |
 
