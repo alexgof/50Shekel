@@ -106,4 +106,46 @@ describe('AppComponent', () => {
       expect(app.listingError).toBe(app.t('selectCity'));
     });
   });
+  it('U8: sends per-field filters and sort to the API', () => {
+    http.expectOne(r => r.url.endsWith('/listings')).flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+    app.filters = { ...app.filters, status: 'Paused', city: 'חיפה', minPrice: 100 };
+    app.toggleSort('price');
+    const req = http.expectOne(r => r.url.endsWith('/listings'));
+    expect(req.request.params.get('status')).toBe('Paused');
+    expect(req.request.params.get('city')).toBe('חיפה');
+    expect(req.request.params.get('minPrice')).toBe('100');
+    expect(req.request.params.get('sort')).toBe('price');
+    expect(req.request.params.get('dir')).toBe('asc');
+    req.flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+    app.toggleSort('price');
+    const again = http.expectOne(r => r.url.endsWith('/listings'));
+    expect(again.request.params.get('dir')).toBe('desc');
+    again.flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+  });
+
+  it('U9: preview cards filter and sort by field when the API is down', () => {
+    http.expectOne(r => r.url.endsWith('/listings')).error(new ProgressEvent('error'));
+    app.sortField = 'price'; app.sortDir = 'desc'; app.filters = { ...app.filters, minPrice: 50 };
+    app.loadListings();
+    http.expectOne(r => r.url.endsWith('/listings')).error(new ProgressEvent('error'));
+    const prices = app.listings.map(item => item.startingPriceShekels);
+    expect(prices).toEqual([120, 80]);
+  });
+
+  it('U10: address and phone only for paying members', () => {
+    http.expectOne(r => r.url.endsWith('/listings')).flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+    app.currentUser = { loginName: 'c', role: 'Customer', membershipActive: false };
+    expect(app.canViewListingDetails).toBeFalse();
+    app.currentUser = { loginName: 'm', role: 'Provider', membershipActive: true };
+    expect(app.canViewListingDetails).toBeTrue();
+  });
+
+  it('U11: new listing is Waiting and the chosen status is sent', () => {
+    http.expectOne(r => r.url.endsWith('/listings')).flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+    app.openListingEditor();
+    expect(app.listingStatus).toBe('Waiting');
+    app.openListingEditor({ id: 7, kind: 'Request', city: 'חיפה', region: 'חיפה', helpType: 'x', description: 'd', status: 'Paused' });
+    expect(app.listingStatus).toBe('Paused');
+    expect(app.statusLabel({ id: 8, kind: 'Offer', city: '', region: '', helpType: '', description: '' })).toBe(app.t('statusWaiting'));
+  });
 });

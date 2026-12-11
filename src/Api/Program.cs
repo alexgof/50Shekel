@@ -72,10 +72,9 @@ app.MapGet("/api/plans", () => new[]
     new MembershipPlan("yearly", 300, "ILS")
 });
 
-app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page = 1, string? search = null, string? city = null, string? helpType = null, string? kind = null) =>
+app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page = 1, string? search = null, string? city = null, string? helpType = null, string? kind = null, string? region = null, string? description = null, string? workCategory = null, DateOnly? date = null, int? minPrice = null, int? maxPrice = null, string? status = null, string? sort = null, string? dir = null) =>
 {
     page = Math.Max(1, page);
-    var isCustomer = http.User.Identity?.IsAuthenticated == true && (http.User.IsInRole(nameof(AccountRole.Customer)) || http.User.IsInRole(nameof(AccountRole.Both)));
     var hasMembership = http.User.Identity?.IsAuthenticated == true && http.User.HasClaim("membership", "active");
     IQueryable<HelpListing> query = db.Listings.AsNoTracking().Where(item => item.IsPublished);
     if (!string.IsNullOrWhiteSpace(search))
@@ -85,21 +84,44 @@ app.MapGet("/api/listings", async (AppDbContext db, HttpContext http, int page =
         var hasDate = DateOnly.TryParse(term, out var dateTerm);
         var hasKind = Enum.TryParse<ListingKind>(term, true, out var kindTerm);
         var hasBoolean = bool.TryParse(term, out var booleanTerm);
-        query = query.Where(item => item.City.Contains(term) || item.HelpType.Contains(term) || item.Description.Contains(term) || item.Region.Contains(term) || (item.WorkCategory != null && item.WorkCategory.Contains(term)) || (item.Profession != null && item.Profession.Contains(term)) || (item.CarType != null && item.CarType.Contains(term)) || (hasInteger && (item.StartingPriceShekels == integerTerm || item.ExperienceYears == integerTerm || item.Floor == integerTerm)) || (hasDate && (item.FromDate == dateTerm || item.ToDate == dateTerm)) || (hasKind && item.Kind == kindTerm) || (hasBoolean && (item.HasCar == booleanTerm || item.HasDiploma == booleanTerm || item.HasElevator == booleanTerm || item.FitsInElevator == booleanTerm)));
-        if (hasMembership || isCustomer) query = query.Where(item => (hasMembership || (isCustomer && item.Kind == ListingKind.Offer)) && ((item.Street != null && item.Street.Contains(term)) || (item.HomeNumber != null && item.HomeNumber.Contains(term)) || (item.EntranceCode != null && item.EntranceCode.Contains(term)) || (item.ContactPhone != null && item.ContactPhone.Contains(term)) || (item.WorkDetailsJson != null && item.WorkDetailsJson.Contains(term)) || db.Users.Any(owner => owner.Id == item.OwnerId && owner.PhoneNumber != null && owner.PhoneNumber.Contains(term))));
+        query = query.Where(item => item.City.Contains(term) || item.HelpType.Contains(term) || item.Description.Contains(term) || item.Region.Contains(term) || (item.WorkCategory != null && item.WorkCategory.Contains(term)) || (item.Profession != null && item.Profession.Contains(term)) || (item.CarType != null && item.CarType.Contains(term)) || (hasInteger && (item.StartingPriceShekels == integerTerm || item.ExperienceYears == integerTerm || item.Floor == integerTerm)) || (hasDate && (item.FromDate == dateTerm || item.ToDate == dateTerm)) || (hasKind && item.Kind == kindTerm) || (hasBoolean && (item.HasCar == booleanTerm || item.HasDiploma == booleanTerm || item.HasElevator == booleanTerm || item.FitsInElevator == booleanTerm))
+            // Only paying members can find listings by address or phone
+            || (hasMembership && ((item.Street != null && item.Street.Contains(term)) || (item.HomeNumber != null && item.HomeNumber.Contains(term)) || (item.EntranceCode != null && item.EntranceCode.Contains(term)) || (item.ContactPhone != null && item.ContactPhone.Contains(term)) || (item.WorkDetailsJson != null && item.WorkDetailsJson.Contains(term)) || db.Users.Any(owner => owner.Id == item.OwnerId && owner.PhoneNumber != null && owner.PhoneNumber.Contains(term)))));
     }
     if (!string.IsNullOrWhiteSpace(city)) query = query.Where(item => item.City.Contains(city.Trim()));
     if (!string.IsNullOrWhiteSpace(helpType)) query = query.Where(item => item.HelpType.Contains(helpType.Trim()));
     if (!string.IsNullOrWhiteSpace(kind) && Enum.TryParse<ListingKind>(kind, true, out var parsedKind)) query = query.Where(item => item.Kind == parsedKind);
+    // Per-field filters from the listing toolbar
+    if (!string.IsNullOrWhiteSpace(region)) query = query.Where(item => item.Region.Contains(region.Trim()));
+    if (!string.IsNullOrWhiteSpace(description)) query = query.Where(item => item.Description.Contains(description.Trim()));
+    if (!string.IsNullOrWhiteSpace(workCategory)) query = query.Where(item => item.WorkCategory == workCategory.Trim());
+    if (date is { } day) query = query.Where(item => (item.FromDate == null || item.FromDate <= day) && (item.ToDate == null || item.ToDate >= day));
+    if (!string.IsNullOrWhiteSpace(status)) query = query.Where(item => item.Status == status.Trim());
+    if (minPrice is { } min) query = query.Where(item => item.StartingPriceShekels >= min);
+    if (maxPrice is { } max) query = query.Where(item => item.StartingPriceShekels <= max);
     var total = await query.CountAsync();
-    var results = await query.OrderByDescending(item => item.CreatedUtc).Skip((page - 1) * 20).Take(20).ToListAsync();
+    var asc = !string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
+    // Empty prices and dates always go last, whichever way the list is sorted
+    IOrderedQueryable<HelpListing> ordered = sort?.ToLowerInvariant() switch
+    {
+        "kind" => asc ? query.OrderBy(item => item.Kind) : query.OrderByDescending(item => item.Kind),
+        "category" => asc ? query.OrderBy(item => item.WorkCategory ?? item.HelpType) : query.OrderByDescending(item => item.WorkCategory ?? item.HelpType),
+        "status" => asc ? query.OrderBy(item => item.Status) : query.OrderByDescending(item => item.Status),
+        "city" => asc ? query.OrderBy(item => item.City) : query.OrderByDescending(item => item.City),
+        "region" => asc ? query.OrderBy(item => item.Region) : query.OrderByDescending(item => item.Region),
+        "description" => asc ? query.OrderBy(item => item.Description) : query.OrderByDescending(item => item.Description),
+        "date" => asc ? query.OrderBy(item => item.FromDate == null).ThenBy(item => item.FromDate) : query.OrderBy(item => item.FromDate == null).ThenByDescending(item => item.FromDate),
+        "price" => asc ? query.OrderBy(item => item.StartingPriceShekels == null).ThenBy(item => item.StartingPriceShekels) : query.OrderBy(item => item.StartingPriceShekels == null).ThenByDescending(item => item.StartingPriceShekels),
+        _ => asc && sort is not null ? query.OrderBy(item => item.CreatedUtc) : query.OrderByDescending(item => item.CreatedUtc)
+    };
+    var results = await ordered.ThenByDescending(item => item.Id).Skip((page - 1) * 20).Take(20).ToListAsync();
     var requesterId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
-    var ownerIds = results.Where(item => hasMembership || (isCustomer && item.Kind == ListingKind.Offer) || item.OwnerId == requesterId).Select(item => item.OwnerId).Distinct().ToArray();
+    var ownerIds = results.Where(item => hasMembership || item.OwnerId == requesterId).Select(item => item.OwnerId).Distinct().ToArray();
     var ownerPhones = ownerIds.Length == 0 ? new Dictionary<string, string?>() : await db.Users.AsNoTracking().Where(user => ownerIds.Contains(user.Id)).ToDictionaryAsync(user => user.Id, user => user.PhoneNumber);
     return Results.Ok(new PagedListings(page, 20, total, results.Select(item =>
     {
         var isOwner = item.OwnerId == requesterId;
-        var includePrivate = hasMembership || (isCustomer && item.Kind == ListingKind.Offer) || isOwner;
+        var includePrivate = hasMembership || isOwner;
         return ListingResponse.From(item, includePrivate, ownerPhones.GetValueOrDefault(item.OwnerId), isOwner);
     }).ToList()));
 }).RequireRateLimiting("guest-search");
@@ -138,6 +160,7 @@ app.MapPost("/api/listings", async (CreateListingRequest request, AppDbContext d
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactPhone"] = ["Enter an Israeli phone number in a valid format."] });
     if (!IsValidRegionList(request.Region)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["region"] = ["Choose one or more valid regions."] });
     if (!IsValidWorkCategory(request.WorkCategory)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["workCategory"] = ["Choose a valid help category."] });
+    if (request.Status is not null && !ListingStatuses.All.Contains(request.Status)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Status must be Waiting, Paused, or Finished."] });
     if (!IsValidWorkDetails(request.WorkDetails)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["workDetails"] = ["Check the item, time, address, and floor values."] });
     if (!IsValidDateTimeRange(request.FromDate, request.ToDate, request.WorkDetails)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["dateTimeRange"] = ["The start date and time must be earlier than the end date and time."] });
     if (!Enum.TryParse<ListingKind>(request.Kind, true, out var kind)) return Results.BadRequest("Kind must be Request or Offer.");
@@ -152,7 +175,7 @@ app.MapPost("/api/listings", async (CreateListingRequest request, AppDbContext d
         HasDiploma = request.HasDiploma, ExperienceYears = request.ExperienceYears,
         Street = request.Street, HomeNumber = request.HomeNumber, EntranceCode = request.EntranceCode, Floor = request.Floor,
         HasElevator = request.HasElevator, FitsInElevator = request.FitsInElevator, ContactPhone = normalizedContactPhone,
-        CreatedUtc = DateTime.UtcNow, IsPublished = true
+        Status = request.Status ?? "Waiting", CreatedUtc = DateTime.UtcNow, IsPublished = true
     };
     db.Listings.Add(item);
     await db.SaveChangesAsync();
@@ -163,7 +186,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
-    await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH(N'dbo.Listings', N'WorkCategory') IS NULL ALTER TABLE dbo.Listings ADD WorkCategory nvarchar(40) NULL; IF COL_LENGTH(N'dbo.Listings', N'WorkDetailsJson') IS NULL ALTER TABLE dbo.Listings ADD WorkDetailsJson nvarchar(max) NULL;");
+    await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH(N'dbo.Listings', N'WorkCategory') IS NULL ALTER TABLE dbo.Listings ADD WorkCategory nvarchar(40) NULL; IF COL_LENGTH(N'dbo.Listings', N'WorkDetailsJson') IS NULL ALTER TABLE dbo.Listings ADD WorkDetailsJson nvarchar(max) NULL; IF COL_LENGTH(N'dbo.Listings', N'Status') IS NULL ALTER TABLE dbo.Listings ADD Status nvarchar(20) NOT NULL CONSTRAINT DF_Listings_Status DEFAULT N'Waiting';");
 }
 
 app.MapFallbackToFile("index.html");
@@ -219,6 +242,7 @@ app.MapPut("/api/listings/{id:int}", async (int id, CreateListingRequest request
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactPhone"] = ["Enter an Israeli phone number in a valid format."] });
     if (!IsValidRegionList(request.Region)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["region"] = ["Choose one or more valid regions."] });
     if (!IsValidWorkCategory(request.WorkCategory)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["workCategory"] = ["Choose a valid help category."] });
+    if (request.Status is not null && !ListingStatuses.All.Contains(request.Status)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Status must be Waiting, Paused, or Finished."] });
     if (!IsValidWorkDetails(request.WorkDetails)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["workDetails"] = ["Check the item, time, address, and floor values."] });
     if (!IsValidDateTimeRange(request.FromDate, request.ToDate, request.WorkDetails)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["dateTimeRange"] = ["The start date and time must be earlier than the end date and time."] });
     if (!Enum.TryParse<ListingKind>(request.Kind, true, out var kind)) return Results.BadRequest("Kind must be Request or Offer.");
@@ -248,6 +272,7 @@ app.MapPut("/api/listings/{id:int}", async (int id, CreateListingRequest request
     item.HasElevator = request.HasElevator;
     item.FitsInElevator = request.FitsInElevator;
     item.ContactPhone = normalizedContactPhone;
+    if (request.Status is not null) item.Status = request.Status;
     await db.SaveChangesAsync();
     return Results.NoContent();
 }).RequireAuthorization();
@@ -297,24 +322,27 @@ public sealed class HelpListing
     public int? Floor { get; set; }
     public bool? HasElevator { get; set; }
     public bool? FitsInElevator { get; set; }
+    // Job status: Waiting (for a pro), Paused or Finished
+    [MaxLength(20)] public string Status { get; set; } = "Waiting";
     public bool IsPublished { get; set; }
     public DateTime CreatedUtc { get; set; }
 }
 
 public enum AccountRole { Customer, Provider, Both }
 public enum ListingKind { Request, Offer }
+public static class ListingStatuses { public static readonly string[] All = ["Waiting", "Paused", "Finished"]; }
 public sealed record MembershipPlan(string BillingPeriod, int PriceShekels, string Currency);
 public sealed record RegisterRequest(string LoginName, string Password, AccountRole Role, string? PhoneNumber);
 public sealed record LoginRequest(string LoginName, string Password);
-public sealed record CreateListingRequest(string Kind, string City, string Region, string HelpType, string Description, DateOnly? FromDate, DateOnly? ToDate, int? StartingPriceShekels, bool HasCar, string? CarType, string? Profession, bool? HasDiploma, int? ExperienceYears, string? Street, string? HomeNumber, string? EntranceCode, int? Floor, bool? HasElevator, bool? FitsInElevator, string? ContactPhone, string? WorkCategory = null, ListingWorkDetails? WorkDetails = null);
+public sealed record CreateListingRequest(string Kind, string City, string Region, string HelpType, string Description, DateOnly? FromDate, DateOnly? ToDate, int? StartingPriceShekels, bool HasCar, string? CarType, string? Profession, bool? HasDiploma, int? ExperienceYears, string? Street, string? HomeNumber, string? EntranceCode, int? Floor, bool? HasElevator, bool? FitsInElevator, string? ContactPhone, string? WorkCategory = null, ListingWorkDetails? WorkDetails = null, string? Status = null);
 public sealed record ListingWorkDetails(string? ItemName, string? ItemSize, string? FromTime, string? ToTime, string? FromAddress, string? ToAddress, int? FromFloor, int? ToFloor);
 public sealed record PagedListings(int Page, int PageSize, int TotalCount, IReadOnlyList<ListingResponse> Items);
-public sealed record ListingResponse(int Id, string Kind, string City, string Region, string HelpType, string Description, string? WorkCategory, ListingWorkDetails? WorkDetails, DateOnly? FromDate, DateOnly? ToDate, int? StartingPriceShekels, bool HasCar, string? CarType, string? Profession, bool? HasDiploma, int? ExperienceYears, string? PhoneNumber, string? Street, string? HomeNumber, string? EntranceCode, int? Floor, bool? HasElevator, bool? FitsInElevator, bool CanEdit)
+public sealed record ListingResponse(int Id, string Kind, string City, string Region, string HelpType, string Description, string? WorkCategory, ListingWorkDetails? WorkDetails, DateOnly? FromDate, DateOnly? ToDate, int? StartingPriceShekels, bool HasCar, string? CarType, string? Profession, bool? HasDiploma, int? ExperienceYears, string? PhoneNumber, string? Street, string? HomeNumber, string? EntranceCode, int? Floor, bool? HasElevator, bool? FitsInElevator, bool CanEdit, string Status)
 {
     public static ListingResponse From(HelpListing item, bool includePrivate, string? ownerPhone, bool canEdit)
     {
         var details = includePrivate && item.WorkDetailsJson is not null ? JsonSerializer.Deserialize<ListingWorkDetails>(item.WorkDetailsJson) : null;
-        return new(item.Id, item.Kind.ToString(), item.City, item.Region, item.HelpType, item.Description, item.WorkCategory, details, item.FromDate, item.ToDate, item.StartingPriceShekels, item.HasCar, item.CarType, item.Profession, item.HasDiploma, item.ExperienceYears, includePrivate ? (item.ContactPhone ?? ownerPhone) : null, includePrivate ? item.Street : null, includePrivate ? item.HomeNumber : null, includePrivate ? item.EntranceCode : null, includePrivate ? item.Floor : null, includePrivate ? item.HasElevator : null, includePrivate ? item.FitsInElevator : null, canEdit);
+        return new(item.Id, item.Kind.ToString(), item.City, item.Region, item.HelpType, item.Description, item.WorkCategory, details, item.FromDate, item.ToDate, item.StartingPriceShekels, item.HasCar, item.CarType, item.Profession, item.HasDiploma, item.ExperienceYears, includePrivate ? (item.ContactPhone ?? ownerPhone) : null, includePrivate ? item.Street : null, includePrivate ? item.HomeNumber : null, includePrivate ? item.EntranceCode : null, includePrivate ? item.Floor : null, includePrivate ? item.HasElevator : null, includePrivate ? item.FitsInElevator : null, canEdit, item.Status);
     }
 }
 

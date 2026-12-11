@@ -82,7 +82,7 @@ Cloudflare is the preferred deployment platform for the public website and edge 
 
 ## Test scenarios
 
-Run `node tests/smoke-test.mjs` for the API scenarios. Without arguments it starts nothing: point it at a running API with `--base http://localhost:5097`. Add `--write` only for a local test database, because write scenarios create accounts and listings. Against the live site, run it without `--write`. Run `npm test -- --watch=false --browsers=ChromeHeadless` in `src/Client` for the component tests (U1–U4, U6, U7). This PC has no Chrome, so first set `$env:CHROME_BIN` to Edge's `msedge.exe`.
+Run `node tests/smoke-test.mjs` for the API scenarios. Without arguments it starts nothing: point it at a running API with `--base http://localhost:5097`. Add `--write` only for a local test database, because write scenarios create accounts and listings. Against the live site, run it without `--write`. Run `npm test -- --watch=false --browsers=ChromeHeadless` in `src/Client` for the component tests (U1–U4, U6–U11). This PC has no Chrome, so first set `$env:CHROME_BIN` to Edge's `msedge.exe`.
 
 ID column: **R** = read-only, safe on the live site. **W** = creates data, local test database only. **U** = checked by hand or in the component tests.
 
@@ -143,6 +143,10 @@ ID column: **R** = read-only, safe on the live site. **W** = creates data, local
 | U5 | Phone width (375 px) | No sideways scrolling; menu, cards and forms fit |
 | U6 | API is down | Sample cards are shown, marked as a preview |
 | U7 | Phone validation in the browser | `050-123-4567` and `+972-50-123-4567` pass; `123` and `+1 555 1234` fail |
+| U8 | Search and sort on each field (status, type, category, city, region, description, date, price) | The API gets the filter values; clicking a sort button twice flips ↑/↓ |
+| U9 | Field filters and sort on preview cards when the API is down | Price from 50, sorted high to low, gives ₪120 then ₪80 |
+| U10 | Address and phone only for paying members | Signed-in customers without membership see neither; members see both; the owner sees their own |
+| U11 | Job status: Waiting for a pro, Paused, Finished | New jobs start as Waiting; the editor keeps the saved status; the API rejects other values (400) |
 
 ### Open issues from testing (2026-12-09)
 
