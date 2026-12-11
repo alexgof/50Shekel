@@ -164,4 +164,22 @@ describe('AppComponent', () => {
     expect(app.filters.cities).toEqual([]);
     expect(app.filterCityOptions.map(c => c.code)).toEqual(['3000']);
   });
+  it('U15: job city is saved in Hebrew and shown in the page language', () => {
+    http.expectOne(r => r.url.endsWith('/listings')).flush({ page: 1, pageSize: 20, totalCount: 0, items: [] });
+    app.cities = [{ code: '5000', he: 'תל אביב - יפו', en: 'TEL AVIV - YAFO', region: 'תל אביב' }];
+    app.setLanguage('en');
+    expect(app.cityLabel('תל אביב - יפו')).toBe('Tel Aviv - Yafo');
+    expect(app.regionsLabel('מרכז, חיפה')).toBe('Central District, Haifa District');
+    app.setLanguage('he');
+    expect(app.cityLabel('TEL AVIV - YAFO')).toBe('תל אביב - יפו');
+    app.setLanguage('en');
+    app.currentUser = { loginName: 'u', role: 'Both', membershipActive: false };
+    app.openListingEditor();
+    app.city = 'Tel Aviv - Yafo'; app.selectedRegions = ['תל אביב']; app.description = 'Test';
+    app.submitListing();
+    const req = http.expectOne(r => r.method === 'POST' && r.url.endsWith('/listings'));
+    expect(req.request.body.city).toBe('תל אביב - יפו');
+    req.flush({ errors: { startingPriceShekels: ['x'] } }, { status: 400, statusText: 'Bad Request' });
+    expect(app.listingError).toBe(app.t('priceTooLow'));
+  });
 });
