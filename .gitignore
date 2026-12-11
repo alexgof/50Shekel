@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+.env*
+/artifacts/
+/src/Api/wwwroot/
+
+# Visual Studio and hosting publish files (may hold passwords)
+.vs/
+*.user
+*.publishSettings
+**/Properties/PublishProfiles/
